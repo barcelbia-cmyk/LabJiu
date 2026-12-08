@@ -48,14 +48,15 @@ const { useState, useEffect, useRef } = React;
 const LIGHT_T={bg:"#F8F7F5",card:"#FFFFFF",border:"#E6E4E0",borderDone:"#BBF7D0",text:"#0A0A0A",sub:"#888880",muted:"#C0BFB8",done:"#15803D",doneBg:"#F0FDF4",inpBg:"#F4F3F0",timerBg:"#FFF8F0",timerBorder:"#FDDCB5",deloadBg:"#FFF7ED",deloadBorder:"#FED7AA",deloadText:"#9A3412",deloadSub:"#C2410C",scroll:"#DDDDDD"};
 const DARK_T={bg:"#0C0C0C",card:"#171717",border:"#282828",borderDone:"#1A3A1A",text:"#F0F0F0",sub:"#888880",muted:"#484848",done:"#4ADE80",doneBg:"#091409",inpBg:"#202020",timerBg:"#1C1400",timerBorder:"#3D2E00",deloadBg:"#1C1000",deloadBorder:"#3D2800",deloadText:"#FED7AA",deloadSub:"#FBBF24",scroll:"#333333"};
 let T=LIGHT_T;
-const APP_VERSION="2026.10.14-3";
-const USERS={G:{id:"G",name:"Guilherme",accent:"#EA6C00",goal:89,goalDate:"2026-12-05",ctx:"atleta BJJ faixa azul — meia-guarda, single leg, força de combate"},B:{id:"B",name:"Bianca",accent:"#E11D4B",goal:null,goalDate:null,ctx:"treino estético feminino — glúteo médio, posterior, afinar cintura"},I:{id:"I",name:"Isabela",accent:"#0D9488",goal:null,goalDate:null,ctx:"atleta BJJ faixa azul adulto, profissional — laço/De la Riva, precisa de grip, isometria, potência explosiva e condicionamento pro campeonato de 25/09",noNutricao:true}};
+const APP_VERSION="2026.12.08-1";
+const USERS={G:{id:"G",name:"Guilherme",accent:"#EA6C00",goal:89,goalDate:"2026-12-05",ctx:"atleta BJJ faixa azul — meia-guarda, single leg, força de combate"},B:{id:"B",name:"Bianca",accent:"#E11D4B",goal:null,goalDate:null,ctx:"treino estético feminino — glúteo médio, posterior, afinar cintura"},I:{id:"I",name:"Isabela",accent:"#0D9488",goal:null,goalDate:null,ctx:"atleta BJJ faixa azul adulto, profissional — laço/De la Riva, precisa de grip, isometria, potência explosiva e condicionamento pro campeonato de 25/09",noNutricao:true},D:{id:"D",name:"Davi",accent:"#2563EB",goal:78.5,goalDate:null,startWeight:85,noJiu:true,ctx:"atleta BJJ 20 anos em pós-operatório de ombro direito (cirurgia 22/09/2026) — redução de peso sem perder massa muscular, treino de pernas e core sem uso do ombro, Zona 2"}};
 
 /* ─── DEFAULT CONFIG ─────────────────────────────────────────────────── */
 const DEF_CFG={
   G:{goalWeight:89,goalDate:"2026-12-05",proteinTarget:183,calorieNormal:2300,calorie2treinos:2450,calorieDescanso:2150,hydrationTarget:4000,roundMin:5,restMin:1,numRounds:6},
   B:{goalWeight:null,goalDate:null,proteinTarget:135,calorieNormal:1665,calorie2treinos:1800,calorieDescanso:1600,hydrationTarget:2500,roundMin:5,restMin:1,numRounds:6},
   I:{goalWeight:null,goalDate:null,proteinTarget:null,calorieNormal:null,calorie2treinos:null,calorieDescanso:null,hydrationTarget:3000,roundMin:5,restMin:1,numRounds:6},
+  D:{goalWeight:78.5,goalDate:null,proteinTarget:180,calorieNormal:2350,calorie2treinos:2350,calorieDescanso:2350,hydrationTarget:3000,roundMin:5,restMin:1,numRounds:6},
 };
 const MC={"glúteo":"#EA6C00","glúteo médio":"#FB923C","isquiotibiais":"#EF4444","posterior":"#DC2626","lombar":"#B91C1C","quadríceps":"#3B82F6","adutor":"#EC4899","panturrilha":"#06B6D4","sóleo":"#0891B2","dorsal":"#10B981","bíceps":"#059669","romboides":"#16A34A","trapézio":"#D97706","ombro":"#F59E0B","manguito rotador":"#FBBF24","peitoral":"#6366F1","tríceps":"#4F46E5","core":"#8B5CF6","transverso":"#A78BFA","oblíquos":"#7C3AED","pegada":"#78716C","antebraço":"#92400E","dedos":"#A16207","cardio":"#64748B","tornozelo":"#0EA5E9","coluna":"#14B8A6","pescoço":"#DB2777"};
 
@@ -501,9 +502,127 @@ function GuilhermePhaseBanner(){
 
 /* ─── STORAGE ────────────────────────────────────────────────────────── */
 const sk=(...p)=>p.join(":");
-const sSet=async(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
+const sSet=async(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));syncMark(k);}catch{}};
 const sGet=async(k,fb=null)=>{try{const r=localStorage.getItem(k);return r!==null?JSON.parse(r):fb;}catch{return fb;}};
 const sList=async(p)=>{try{const out=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(p))out.push(k);}return out;}catch{return [];}};
+
+/* ─── SINCRONIZAÇÃO NA NUVEM (Cloudflare Worker + D1) ───────────────── */
+const SYNC_URL_DEFAULT="https://jiulab-sync.barcelbia.workers.dev";
+const jGet=(k,fb)=>{try{const r=localStorage.getItem(k);return r?JSON.parse(r):fb;}catch{return fb;}};
+const jSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
+const syncUrl=()=>{try{return (localStorage.getItem("pf-sync-url")||SYNC_URL_DEFAULT||"").replace(/\/+$/,"");}catch{return "";}};
+const syncCode=()=>{try{return localStorage.getItem("pf-sync-code")||"";}catch{return "";}};
+const syncUsers=()=>jGet("pf-sync-users",[]);
+const syncOn=()=>!!(syncUrl()&&syncCode()&&syncUsers().length);
+const isSyncKey=k=>/^[A-Z]:/.test(k||"");
+let _syncTimer=null,_pushing=false,_pulling=false;
+function syncSetStatus(s){window.__syncStatus=s;try{window.dispatchEvent(new CustomEvent("jl-sync",{detail:s}));}catch{}}
+function syncMark(k){
+  if(!isSyncKey(k))return;
+  const ts=jGet("pf-sync-ts",{});ts[k]=Date.now();jSet("pf-sync-ts",ts);
+  const d=jGet("pf-sync-dirty",{});d[k]=ts[k];jSet("pf-sync-dirty",d);
+  if(syncOn()){clearTimeout(_syncTimer);_syncTimer=setTimeout(syncPush,1500);}
+}
+async function syncFetch(path,opts={}){
+  const r=await fetch(syncUrl()+path,{...opts,headers:{"Authorization":"Bearer "+syncCode(),"Content-Type":"application/json",...(opts.headers||{})}});
+  if(r.status===401)throw new Error("codigo");
+  if(!r.ok)throw new Error("http "+r.status);
+  return r.json();
+}
+async function syncPush(){
+  if(!syncOn()||_pushing)return;
+  _pushing=true;syncSetStatus("enviando");
+  try{
+    const allowed=syncUsers();
+    const dirty=jGet("pf-sync-dirty",{});
+    const keys=Object.keys(dirty).filter(k=>allowed.includes(k.split(":")[0]));
+    for(let i=0;i<keys.length;i+=300){
+      const chunk=keys.slice(i,i+300);
+      const items=chunk.map(k=>({k,v:localStorage.getItem(k),t:dirty[k]||1})).filter(it=>it.v!==null);
+      if(items.length)await syncFetch("/push",{method:"POST",body:JSON.stringify({items})});
+      const d=jGet("pf-sync-dirty",{});chunk.forEach(k=>{if(d[k]===dirty[k])delete d[k];});jSet("pf-sync-dirty",d);
+    }
+    try{localStorage.setItem("pf-sync-last",String(Date.now()));}catch{}
+    syncSetStatus("ok");
+  }catch(e){syncSetStatus(e.message==="codigo"?"codigo":"offline");}
+  finally{_pushing=false;}
+}
+async function syncPull(){
+  if(!syncOn()||_pulling)return false;
+  _pulling=true;syncSetStatus("baixando");
+  let changed=false;
+  try{
+    let cursor=parseInt(localStorage.getItem("pf-sync-cursor")||"0",10)||0;
+    for(let guard=0;guard<50;guard++){
+      const res=await syncFetch("/pull?since="+cursor);
+      const ts=jGet("pf-sync-ts",{});const dirty=jGet("pf-sync-dirty",{});
+      (res.items||[]).forEach(it=>{
+        const localT=ts[it.k]||0;
+        if(it.t>localT||localStorage.getItem(it.k)===null){
+          if(localStorage.getItem(it.k)!==it.v){try{localStorage.setItem(it.k,it.v);changed=true;}catch{}}
+          ts[it.k]=it.t;if(dirty[it.k]&&dirty[it.k]<=it.t)delete dirty[it.k];
+        }
+      });
+      jSet("pf-sync-ts",ts);jSet("pf-sync-dirty",dirty);
+      cursor=res.cursor||cursor;try{localStorage.setItem("pf-sync-cursor",String(cursor));}catch{}
+      if(!res.more)break;
+    }
+    try{localStorage.setItem("pf-sync-last",String(Date.now()));}catch{}
+    syncSetStatus("ok");
+  }catch(e){syncSetStatus(e.message==="codigo"?"codigo":"offline");}
+  finally{_pulling=false;}
+  return changed;
+}
+async function syncConnect(url,code){
+  const u=(url||"").trim().replace(/\/+$/,"");const c=(code||"").trim().toUpperCase();
+  const r=await fetch(u+"/whoami",{headers:{"Authorization":"Bearer "+c}});
+  if(r.status===401)throw new Error("Código inválido");
+  if(!r.ok)throw new Error("Não consegui falar com o servidor");
+  const who=await r.json();
+  localStorage.setItem("pf-sync-url",u);localStorage.setItem("pf-sync-code",c);jSet("pf-sync-users",who.users);
+  localStorage.setItem("pf-sync-cursor","0");
+  // marca tudo que já existe neste aparelho para subir (sem sobrescrever dado mais novo da nuvem)
+  const ts=jGet("pf-sync-ts",{});const dirty=jGet("pf-sync-dirty",{});
+  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(isSyncKey(k)&&who.users.includes(k.split(":")[0])){if(!ts[k])ts[k]=1;dirty[k]=ts[k];}}
+  jSet("pf-sync-ts",ts);jSet("pf-sync-dirty",dirty);
+  await syncPull();await syncPush();
+  return who;
+}
+function syncDisconnect(){["pf-sync-code","pf-sync-users","pf-sync-cursor","pf-sync-last"].forEach(k=>{try{localStorage.removeItem(k);}catch{}});syncSetStatus("off");}
+const visibleUsers=()=>{const u=syncOn()?syncUsers():[];const list=Object.values(USERS);return u.length?list.filter(x=>u.includes(x.id)):list;};
+
+function SyncPanel({user,onChanged}){
+  const[url,setUrl]=useState(syncUrl());
+  const[code,setCode]=useState(syncCode());
+  const[busy,setBusy]=useState(false);
+  const[msg,setMsg]=useState("");
+  const[st,setSt]=useState(window.__syncStatus||(syncOn()?"ok":"off"));
+  useEffect(()=>{const h=e=>setSt(e.detail);window.addEventListener("jl-sync",h);return()=>window.removeEventListener("jl-sync",h);},[]);
+  const on=syncOn();
+  const last=parseInt((()=>{try{return localStorage.getItem("pf-sync-last")||"0";}catch{return "0";}})(),10);
+  const pending=Object.keys(jGet("pf-sync-dirty",{})).length;
+  const connect=async()=>{setBusy(true);setMsg("");try{const who=await syncConnect(url,code);setMsg("Conectado: "+(who.label||who.users.join(", ")));onChanged&&onChanged();}catch(e){setMsg(e.message);}setBusy(false);};
+  const now=async()=>{setBusy(true);const ch=await syncPull();await syncPush();setBusy(false);if(ch)onChanged&&onChanged();};
+  const fi={background:T.inpBg,border:`1px solid ${T.border}`,borderRadius:8,color:T.text,padding:"8px 10px",fontSize:14,outline:"none",width:"100%",minHeight:40,marginBottom:8};
+  const stTxt={ok:"Sincronizado",enviando:"Enviando…",baixando:"Baixando…",offline:"Sem conexão — salva no aparelho e envia depois",codigo:"Código recusado",off:"Desligado"}[st]||st;
+  return(<div style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:12,padding:12,marginBottom:12}}>
+    <div style={{fontSize:13,fontWeight:700,color:T.text,marginBottom:4}}>☁️ Nuvem</div>
+    {on?(<>
+      <div style={{fontSize:12,color:T.sub,lineHeight:1.5}}>{stTxt}{last?` · última vez ${new Date(last).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}`:""}{pending?` · ${pending} pendente(s)`:""}</div>
+      <div style={{fontSize:11,color:T.muted,marginTop:2}}>Perfis deste código: {syncUsers().map(id=>USERS[id]?.name||id).join(", ")}</div>
+      <div style={{display:"flex",gap:8,marginTop:10}}>
+        <button onClick={now} disabled={busy} style={{flex:1,padding:10,borderRadius:10,border:"none",background:user.accent,color:"#FFF",fontWeight:700,fontSize:13,cursor:"pointer"}}>{busy?"…":"Sincronizar agora"}</button>
+        <button onClick={()=>{syncDisconnect();onChanged&&onChanged();}} style={{padding:"10px 12px",borderRadius:10,border:`1px solid ${T.border}`,background:"transparent",color:T.sub,fontSize:13,cursor:"pointer"}}>Sair</button>
+      </div>
+    </>):(<>
+      <div style={{fontSize:11,color:T.muted,marginBottom:8,lineHeight:1.5}}>Com o código, os registros sobem para a nuvem e aparecem em outros aparelhos.</div>
+      {!SYNC_URL_DEFAULT&&<input style={fi} placeholder="Endereço do servidor (https://…workers.dev)" value={url} onChange={e=>setUrl(e.target.value)}/>}
+      <input style={{...fi,textTransform:"uppercase",letterSpacing:2,fontFamily:"'JetBrains Mono',monospace"}} placeholder="Código de acesso" value={code} onChange={e=>setCode(e.target.value)}/>
+      <button onClick={connect} disabled={busy||!code||!(url||SYNC_URL_DEFAULT)} style={{width:"100%",padding:10,borderRadius:10,border:"none",background:user.accent,color:"#FFF",fontWeight:700,fontSize:13,cursor:"pointer",opacity:busy||!code?0.6:1}}>{busy?"Conectando…":"Conectar"}</button>
+    </>)}
+    {msg&&<div style={{fontSize:12,color:T.sub,marginTop:8}}>{msg}</div>}
+  </div>);
+}
 const ymd=(d)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const todayStr=()=>ymd(new Date());
 function useDayKey(){
@@ -1406,6 +1525,7 @@ function FisicoView({user,plans}){
     <div>
       {user.id==="I"&&<IsabelaPhaseBanner/>}
       {user.id==="G"&&<GuilhermePhaseBanner/>}
+      {user.id==="D"&&<DaviPhaseBanner/>}
       <div style={{display:"flex",gap:5,marginBottom:16,overflowX:"auto",paddingBottom:4,WebkitOverflowScrolling:"touch"}}>
         {tabs.map(t=>(<button key={t.id} onClick={()=>setTab(t.id)} style={{padding:"7px 14px",borderRadius:20,border:`1px solid ${tab===t.id?user.accent:T.border}`,background:tab===t.id?`${user.accent}15`:T.inpBg,color:tab===t.id?user.accent:T.sub,fontSize:12,fontWeight:tab===t.id?700:400,cursor:"pointer",whiteSpace:"nowrap",flexShrink:0}}>{t.l}</button>))}
       </div>
@@ -1447,7 +1567,7 @@ function NutricaoView({user}){
   const KT=today.tipo_dia==="2treinos"?cfg.calorie2treinos:today.tipo_dia==="descanso"?cfg.calorieDescanso:cfg.calorieNormal;
   const PT=cfg.proteinTarget;
   const AT=cfg.hydrationTarget;
-  const PR=user.id==="G"?MEALS_G:MEALS_B;
+  const PR=mealsFor(user.id);
   const di=today.done_items||[];
   const esc=today.escolhas||{};
   const ex=today.extras||[];
@@ -1477,7 +1597,7 @@ function NutricaoView({user}){
     setCb({nome:"",ml:"",cafe:"",kcal:"",hid:true});setShowCb(false);
   };
 
-  const wAvgK=weekData.length?Math.round(weekData.reduce((a,d)=>a+nutriTotals(user.id==="G"?MEALS_G:MEALS_B,d).kcal,0)/weekData.length):0;
+  const wAvgK=weekData.length?Math.round(weekData.reduce((a,d)=>a+nutriTotals(mealsFor(user.id),d).kcal,0)/weekData.length):0;
 
   const I={width:"100%",background:T.inpBg,border:`1px solid ${T.border}`,borderRadius:10,color:T.text,padding:"10px 12px",fontSize:15,outline:"none",minHeight:46,boxSizing:"border-box"};
   const Btn=(l,fn)=>(<button onClick={fn} style={{width:"100%",padding:11,borderRadius:9,border:"none",background:user.accent,color:"#FFF",fontSize:14,fontWeight:700,cursor:"pointer",minHeight:46,marginTop:4}}>{l}</button>);
@@ -1554,9 +1674,9 @@ function NutricaoView({user}){
               {(meal.escolhas||[]).map(g=>(
                 <div key={g.id}>
                   <div style={{fontSize:9,color:T.muted,fontWeight:700,letterSpacing:0.5,textTransform:"uppercase",marginBottom:4,marginTop:2}}>{g.label}</div>
-                  <div style={{display:"flex",gap:6}}>
+                  <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                     {g.opcoes.map(opt=>{const sel=esc[g.id]===opt.id;return(
-                      <button key={opt.id} onClick={()=>selectOption(g.id,opt.id)} style={{flex:1,display:"flex",flexDirection:"column",gap:2,padding:"7px 9px",borderRadius:9,border:`1.5px solid ${sel?user.accent:T.border}`,background:sel?`${user.accent}15`:T.inpBg,cursor:"pointer",textAlign:"left"}}>
+                      <button key={opt.id} onClick={()=>selectOption(g.id,opt.id)} style={{flex:"1 1 45%",minWidth:0,display:"flex",flexDirection:"column",gap:2,padding:"7px 9px",borderRadius:9,border:`1.5px solid ${sel?user.accent:T.border}`,background:sel?`${user.accent}15`:T.inpBg,cursor:"pointer",textAlign:"left"}}>
                         <span style={{fontSize:11,fontWeight:sel?700:500,color:sel?user.accent:T.text}}>{opt.nome}</span>
                         <span style={{fontSize:9,color:T.muted,fontFamily:"'JetBrains Mono',monospace"}}>{opt.kcal}kcal · {opt.prot}g</span>
                       </button>
@@ -2661,12 +2781,13 @@ function SettingsView({user,onClose,onConfigSaved}){
             <div style={{fontSize:10,color:T.muted,marginTop:1}}>versão atual: {APP_VERSION}</div>
           </div>
         </button>
+        <SyncPanel user={user} onChanged={()=>window.__syncChanged&&window.__syncChanged()}/>
         {/* Backup */}
         {[{label:"Exportar Backup",icon:"↓",action:()=>exportBackup(user.id)},{label:"Importar Backup",icon:"↑",action:()=>fileRef.current.click()}].map(({label,icon,action})=>(<button key={label} onClick={action} style={{width:"100%",display:"flex",alignItems:"center",gap:12,padding:"12px",borderRadius:12,border:`1px solid ${T.border}`,background:T.inpBg,cursor:"pointer",marginBottom:8,textAlign:"left"}}><div style={{width:36,height:36,borderRadius:9,background:user.accent,display:"flex",alignItems:"center",justifyContent:"center",color:"#FFF",fontSize:16,flexShrink:0}}>{icon}</div><div style={{fontSize:13,fontWeight:600,color:T.text}}>{label}</div></button>))}
         {/* Metas */}
         {cfg&&<><div style={{fontSize:10,fontWeight:700,color:T.muted,letterSpacing:1.2,margin:"16px 0 8px",textTransform:"uppercase"}}>Metas Pessoais</div>
         <div style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:12,padding:"0 12px",marginBottom:12}}>
-          {user.id==="G"&&<Row l="Meta de peso (kg)"><input style={fi} type="number" value={cfg.goalWeight||""} onChange={e=>setCfg(p=>({...p,goalWeight:parseFloat(e.target.value)||null}))}/></Row>}
+          {(user.id==="G"||user.id==="D")&&<Row l="Meta de peso (kg)"><input style={fi} type="number" value={cfg.goalWeight||""} onChange={e=>setCfg(p=>({...p,goalWeight:parseFloat(e.target.value)||null}))}/></Row>}
           <Row l="Data da competição"><input style={fi} type="date" value={cfg.goalDate||""} onChange={e=>setCfg(p=>({...p,goalDate:e.target.value}))}/></Row>
         </div>
         <div style={{fontSize:10,fontWeight:700,color:T.muted,letterSpacing:1.2,margin:"16px 0 8px",textTransform:"uppercase"}}>Metas de Nutrição</div>
@@ -3032,7 +3153,7 @@ function DashboardView({user,plans,setPillar,setShowSettings}){
       const earliestDate=allDatesCombined.length?allDatesCombined.sort()[0]:null;
       // Nutrição (dias com 3+ refeições)
       let nutriOk=0;
-      const nutriMeals=user.id==="G"?MEALS_G:MEALS_B;
+      const nutriMeals=mealsFor(user.id);
       for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);const ds=ymd(d);const n=await sGet(sk(user.id,"nutri",ds),null);if(n){const sl=nutriSlots(nutriMeals,n);if(sl.total>0&&sl.done>=Math.ceil(sl.total*0.6))nutriOk++;}}
       // Peso atual + meta
       const pesos=await sGet(sk(user.id,"weight"),[]);
@@ -3089,7 +3210,7 @@ function DashboardView({user,plans,setPillar,setShowSettings}){
 
       // Fator 6: Nutrição (proteína média últimos 2 dias)
       let protSum=0,protN=0;
-      for(let i=1;i<=2;i++){const d=new Date();d.setDate(d.getDate()-i);const ds=ymd(d);const n=await sGet(sk(user.id,"nutri",ds),null);if(n){const k=nutriTotals(user.id==="G"?MEALS_G:MEALS_B,n).prot;if(k>0){protSum+=k;protN++;}}}
+      for(let i=1;i<=2;i++){const d=new Date();d.setDate(d.getDate()-i);const ds=ymd(d);const n=await sGet(sk(user.id,"nutri",ds),null);if(n){const k=nutriTotals(mealsFor(user.id),n).prot;if(k>0){protSum+=k;protN++;}}}
       const avgProt2=protN>0?protSum/protN:0;
       const nutFactor=cfg.proteinTarget>0?Math.min(1.5,(avgProt2/cfg.proteinTarget)*1.5):0.9; // 0–1.5
 
@@ -3153,7 +3274,7 @@ function DashboardView({user,plans,setPillar,setShowSettings}){
         // Nutrição: dias com 3+ refeições no mês
         let mNutriOk=0,mNutriDays=0;
         const lmStartD=new Date(lmStart);const lmEndD=new Date(lmEnd);
-        const monthNutriMeals=user.id==="G"?MEALS_G:MEALS_B;
+        const monthNutriMeals=mealsFor(user.id);
         for(let d=new Date(lmStartD);d<=lmEndD;d.setDate(d.getDate()+1)){const ds=d.toISOString().split("T")[0];const n=await sGet(sk(user.id,"nutri",ds),null);if(n){mNutriDays++;const sl=nutriSlots(monthNutriMeals,n);if(sl.total>0&&sl.done>=Math.ceil(sl.total*0.6))mNutriOk++;}}
         // Melhor e pior semana (por treinos combinados)
         const weekCounts={};
@@ -3262,6 +3383,7 @@ function DashboardView({user,plans,setPillar,setShowSettings}){
     {user.id==="B"&&<CampCard user={user}/>}
     {user.id==="I"&&<IsabelaPhaseBanner/>}
       {user.id==="G"&&<GuilhermePhaseBanner/>}
+      {user.id==="D"&&<DaviPhaseBanner/>}
 
     {/* 4 main stats */}
     <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:12}}>
@@ -3288,7 +3410,7 @@ function DashboardView({user,plans,setPillar,setShowSettings}){
         </div>}
       </div>
       {data.goalWeight&&(<div style={{height:6,background:T.inpBg,borderRadius:3}}>
-        {(()=>{const start=100;const pct=Math.min(100,Math.max(0,Math.round(((start-data.pesoAtual)/(start-data.goalWeight))*100)));return <div style={{height:"100%",width:`${pct}%`,background:pct>=100?T.done:user.accent,borderRadius:3,transition:"width 0.4s ease"}}/>;})()}
+        {(()=>{const start=user.startWeight||100;const pct=Math.min(100,Math.max(0,Math.round(((start-data.pesoAtual)/(start-data.goalWeight))*100)));return <div style={{height:"100%",width:`${pct}%`,background:pct>=100?T.done:user.accent,borderRadius:3,transition:"width 0.4s ease"}}/>;})()}
       </div>)}
     </div>)}
 
@@ -3467,7 +3589,7 @@ function Toast({msg}){
 /* ─── PILLAR NAV ────────────────────────────────────────────────────── */
 function PillarNav({pillar,setPillar,user}){
   const allItems=[{id:"home",l:"Home",i:"📊"},{id:"fisico",l:"Físico",i:"🏋️"},{id:"nutricao",l:"Nutrição",i:"🥗"},{id:"jiu",l:"Jiu",i:"🥋"}];
-  const items=user.noNutricao?allItems.filter(i=>i.id!=="nutricao"):allItems;
+  const items=allItems.filter(i=>!(user.noNutricao&&i.id==="nutricao")&&!(user.noJiu&&i.id==="jiu"));
   return(
     <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:500,background:T.card,borderTop:`1px solid ${T.border}`,zIndex:100,paddingBottom:16}}>
       <div style={{display:"flex"}}>
@@ -3498,6 +3620,8 @@ function BottomNav({tab,setTab,user}){
 
 function UserGate({onSelect,dark,toggleTheme}){
   const t=dark?DARK_T:LIGHT_T;
+  const[,force]=useState(0);
+  const[showCode,setShowCode]=useState(false);
   return(
     <div style={{minHeight:"100vh",background:t.bg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:24,position:"relative"}}>
       <style>{`
@@ -3511,7 +3635,7 @@ function UserGate({onSelect,dark,toggleTheme}){
       <div style={{fontSize:20,fontWeight:700,color:t.text,marginBottom:6,letterSpacing:1}}>JiuLab</div>
       <div style={{fontSize:14,color:t.muted,marginBottom:24,fontWeight:600,textAlign:"center"}}>Quem está usando o app agora?</div>
       <div style={{display:"flex",flexDirection:"column",gap:14,width:"100%",maxWidth:340}}>
-        {Object.values(USERS).map(u=>(<button key={u.id} onClick={()=>onSelect(u.id)} style={{width:"100%",padding:"20px 18px",borderRadius:16,border:`2px solid ${u.accent}`,background:`${u.accent}12`,cursor:"pointer",display:"flex",alignItems:"center",gap:14,minHeight:76}}>
+        {visibleUsers().map(u=>(<button key={u.id} onClick={()=>onSelect(u.id)} style={{width:"100%",padding:"20px 18px",borderRadius:16,border:`2px solid ${u.accent}`,background:`${u.accent}12`,cursor:"pointer",display:"flex",alignItems:"center",gap:14,minHeight:76}}>
           <div style={{width:44,height:44,borderRadius:"50%",background:u.accent,color:"#FFF",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,fontWeight:700,flexShrink:0}}>{u.name[0]}</div>
           <div style={{textAlign:"left"}}>
             <div style={{fontSize:17,fontWeight:700,color:t.text}}>{u.name}</div>
@@ -3519,10 +3643,140 @@ function UserGate({onSelect,dark,toggleTheme}){
           </div>
         </button>))}
       </div>
+      {!syncOn()&&<div style={{width:"100%",maxWidth:340,marginTop:18}}>{showCode?(()=>{T=t;return <SyncPanel user={{accent:"#2563EB"}} onChanged={()=>force(x=>x+1)}/>;})():<button onClick={()=>setShowCode(true)} style={{width:"100%",padding:12,borderRadius:12,border:`1px dashed ${t.border}`,background:"transparent",color:t.sub,fontSize:13,cursor:"pointer"}}>☁️ Tenho um código de acesso</button>}</div>}
       <div style={{fontSize:10,color:t.muted,marginTop:24,textAlign:"center",maxWidth:300,lineHeight:1.5}}>Essa tela aparece toda vez que o app abre, pra garantir que cada um edite só a própria sessão.</div>
     </div>
   );
 }
+
+
+/* ─── DAVI — PÓS-OPERATÓRIO DE OMBRO + REDUÇÃO DE PESO ─────────────── */
+const DAVI_START="2026-12-08";
+const MEALS_D=[
+  {id:"cafe_d",nome:"Café da Manhã",horario:"07:00–08:00",
+    fixos:[
+      {id:"cmd_ovos",nome:"4 ovos inteiros",kcal:280,prot:25,carbs:1.6,fat:20},
+      {id:"cmd_iogurte",nome:"Iogurte natural integral 170g",kcal:105,prot:6,carbs:8,fat:5.5},
+      {id:"cmd_creatina",nome:"Creatina 5g",kcal:0,prot:0,carbs:0,fat:0},
+    ],
+    escolhas:[
+      {id:"cmd_carbo",label:"Carboidrato",opcoes:[
+        {id:"cmd_pao",nome:"Pão francês 50g + banana",kcal:240,prot:5,carbs:52,fat:1.5},
+        {id:"cmd_tapioca",nome:"Tapioca 50g de goma + banana",kcal:211,prot:1,carbs:53,fat:0},
+        {id:"cmd_cuscuz",nome:"Cuscuz 120g pronto + fruta pequena",kcal:195,prot:3,carbs:45,fat:1},
+        {id:"cmd_aveia",nome:"Aveia 40g + banana + mel 10g",kcal:276,prot:6.5,carbs:58,fat:3},
+      ]},
+    ]},
+  {id:"almoco_d",nome:"Almoço",horario:"12:00–13:00",
+    fixos:[
+      {id:"almd_feijao",nome:"Feijão 1 concha (100g)",kcal:77,prot:5,carbs:14,fat:0.5},
+      {id:"almd_salada",nome:"Salada e legumes à vontade",kcal:20,prot:1,carbs:4,fat:0},
+      {id:"almd_azeite",nome:"Azeite 10ml",kcal:88,prot:0,carbs:0,fat:10},
+      {id:"almd_omega",nome:"Ômega 3 — 3 cápsulas",kcal:27,prot:0,carbs:0,fat:3},
+    ],
+    escolhas:[
+      {id:"almd_prot",label:"Proteína",opcoes:[
+        {id:"almd_frango",nome:"Peito de frango 155g",kcal:248,prot:50,carbs:0,fat:4},
+        {id:"almd_carne",nome:"Carne vermelha magra 140g (azeite só 5ml)",kcal:256,prot:46,carbs:0,fat:6},
+        {id:"almd_peixe",nome:"Tilápia ou merluza 200g",kcal:256,prot:52,carbs:0,fat:5},
+      ]},
+      {id:"almd_carbo",label:"Carboidrato",opcoes:[
+        {id:"almd_arroz",nome:"Arroz branco 180g",kcal:230,prot:5,carbs:50,fat:0.4},
+        {id:"almd_macarrao",nome:"Macarrão 170g",kcal:267,prot:9,carbs:52,fat:1.5},
+        {id:"almd_batata",nome:"Batata inglesa 400g",kcal:208,prot:5,carbs:48,fat:0.4},
+        {id:"almd_bdoce",nome:"Batata-doce 280g",kcal:216,prot:2,carbs:51,fat:0.3},
+      ]},
+    ]},
+  {id:"lanche_d",nome:"Lanche Pré-treino",horario:"1h a 1h30 antes do treino",
+    fixos:[
+      {id:"lnd_pao",nome:"Pão de forma 2 fatias",kcal:125,prot:4,carbs:24,fat:1.5},
+      {id:"lnd_frango",nome:"Frango desfiado 70g",kcal:112,prot:22,carbs:0,fat:2},
+      {id:"lnd_amendoim",nome:"Pasta de amendoim 10g",kcal:59,prot:2.5,carbs:2,fat:5},
+      {id:"lnd_iogurte",nome:"Iogurte natural integral 170g",kcal:105,prot:6,carbs:8,fat:5.5},
+    ],
+    escolhas:[
+      {id:"lnd_fruta",label:"Fruta",opcoes:[
+        {id:"lnd_banana",nome:"Banana 100g",kcal:90,prot:1,carbs:23,fat:0.3},
+        {id:"lnd_maca",nome:"Maçã 150g",kcal:78,prot:0.4,carbs:21,fat:0.2},
+        {id:"lnd_mamao",nome:"Mamão 200g",kcal:80,prot:1,carbs:21,fat:0.2},
+        {id:"lnd_manga",nome:"Manga 120g",kcal:72,prot:0.5,carbs:18,fat:0.3},
+        {id:"lnd_laranja",nome:"2 laranjas",kcal:90,prot:2,carbs:22,fat:0.2},
+      ]},
+    ]},
+  {id:"jantar_d",nome:"Jantar Pós-treino",horario:"19:30–20:30",
+    fixos:[
+      {id:"jtd_legumes",nome:"Legumes à vontade",kcal:25,prot:1,carbs:5,fat:0},
+      {id:"jtd_azeite",nome:"Azeite 10ml",kcal:88,prot:0,carbs:0,fat:10},
+    ],
+    escolhas:[
+      {id:"jtd_prot",label:"Proteína",opcoes:[
+        {id:"jtd_patinho",nome:"Patinho 120g",kcal:263,prot:43,carbs:0,fat:9},
+        {id:"jtd_frango",nome:"Frango 135g",kcal:216,prot:43,carbs:0,fat:3.5},
+        {id:"jtd_carne",nome:"Outra carne vermelha magra 120g",kcal:260,prot:40,carbs:0,fat:10},
+        {id:"jtd_peixe",nome:"Tilápia ou merluza 170g",kcal:218,prot:44,carbs:0,fat:4},
+      ]},
+      {id:"jtd_carbo",label:"Carboidrato",opcoes:[
+        {id:"jtd_arrozbat",nome:"Arroz 150g + batata 150g",kcal:273,prot:6,carbs:60,fat:0.4},
+        {id:"jtd_macarrao",nome:"Macarrão 200g",kcal:314,prot:11,carbs:61,fat:2},
+        {id:"jtd_batata",nome:"Batata inglesa 500g",kcal:260,prot:6,carbs:60,fat:0.5},
+        {id:"jtd_bdoce",nome:"Batata-doce 330g",kcal:254,prot:2.6,carbs:60,fat:0.3},
+        {id:"jtd_arroz",nome:"Arroz 210g",kcal:273,prot:5.7,carbs:59,fat:0.5},
+      ]},
+    ]},
+];
+const D_SHOULDER="Sem peso nas mãos e sem apoio nos braços. Nas máquinas, as mãos só apoiam, sem puxar.";
+const D_PLANS={
+  A:{id:"A",name:"TREINO A",day:"Segunda",focus:"Quadríceps · Core",cardio:"Aquecimento: 5–8 min de bike leve",
+    exercises:[
+      {id:"leg45_d",name:"Leg Press 45°",sets:4,reps:"8–10",rest:"90–120s",ref:"RIR 2–3",muscles:["quadríceps","glúteo"],focus:"Exercício principal. Solta o ar na subida, sem prender a respiração.",priority:1},
+      {id:"beltsq_d",name:"Belt Squat (ou Hack, se os apoios no ombro não incomodarem)",sets:3,reps:"10–12",rest:"90s",ref:"RIR 2–3",muscles:["quadríceps","glúteo"],focus:D_SHOULDER,priority:2},
+      {id:"extensora_d",name:"Cadeira Extensora",sets:3,reps:"12–15",rest:"60s",ref:"RIR 2",muscles:["quadríceps"],focus:"Excêntrica controlada.",priority:3},
+      {id:"bulgaro_d",name:"Afundo Búlgaro sem carga",sets:3,reps:"10 cada perna",rest:"60s",ref:"peso do corpo",muscles:["quadríceps","glúteo"],focus:"Sem halteres. Se precisar de equilíbrio, toque leve na parede com a mão esquerda.",priority:4},
+      {id:"pant_sent_d",name:"Panturrilha Sentado",sets:4,reps:"12–15",rest:"60s",ref:"RIR 2",muscles:["sóleo","panturrilha"],focus:"Amplitude total.",priority:5},
+      {id:"deadbug_d",name:"Dead Bug só com as pernas",sets:3,reps:"10 cada lado",rest:"60s",ref:"—",muscles:["core"],focus:"Braços cruzados no peito. Lombar colada no chão.",tag:"core",priority:6},
+      {id:"elevpernas_d",name:"Elevação de Pernas Deitado",sets:3,reps:"12",rest:"60s",ref:"—",muscles:["core"],focus:"Mãos ao lado do corpo, sem empurrar o chão com força.",tag:"core",priority:7},
+    ]},
+  B:{id:"B",name:"TREINO B",day:"Quarta",focus:"Posterior · Glúteo · Core",cardio:"Aquecimento: 5–8 min de bike leve",
+    exercises:[
+      {id:"glutemaq_d",name:"Elevação Pélvica na Máquina",sets:4,reps:"8–10",rest:"90–120s",ref:"RIR 2–3",muscles:["glúteo","isquiotibiais"],focus:"Exercício principal. Aperta o glúteo 1s no topo.",priority:1},
+      {id:"mesaflex_d",name:"Mesa Flexora",sets:4,reps:"10–12",rest:"90s",ref:"RIR 2",muscles:["isquiotibiais"],focus:"Excêntrica de 3s. "+D_SHOULDER,priority:2},
+      {id:"extlombar_d",name:"Extensão Lombar 45°",sets:3,reps:"12–15",rest:"60s",ref:"peso do corpo",muscles:["lombar","glúteo"],focus:"Braços cruzados no peito.",priority:3},
+      {id:"abdutora_d",name:"Cadeira Abdutora",sets:3,reps:"15",rest:"60s",ref:"RIR 2",muscles:["glúteo médio"],focus:"Abre 2s, segura 1s.",priority:4},
+      {id:"adutora_d",name:"Cadeira Adutora",sets:3,reps:"12–15",rest:"60s",ref:"RIR 2",muscles:["adutor"],focus:"Controle na volta.",priority:5},
+      {id:"hollow_d",name:"Hollow Hold",sets:3,reps:"20–30s",rest:"60s",ref:"—",muscles:["core"],focus:"Braços ao lado do corpo.",tag:"core",priority:6},
+      {id:"revcrunch_d",name:"Abdominal Infra (Reverse Crunch)",sets:3,reps:"12",rest:"60s",ref:"—",muscles:["core"],focus:"Sobe o quadril devagar, sem embalo.",tag:"core",priority:7},
+    ]},
+  C:{id:"C",name:"TREINO C",day:"Sexta",focus:"Unilateral · Misto · Core",cardio:"Depois: Zona 2 de 40 min",
+    exercises:[
+      {id:"leguni_d",name:"Leg Press Unilateral",sets:3,reps:"10 cada perna",rest:"90s",ref:"RIR 2–3",muscles:["quadríceps","glúteo"],focus:"Mesma carga dos dois lados.",priority:1},
+      {id:"step_d",name:"Subida no Step sem carga",sets:3,reps:"10 cada perna",rest:"60s",ref:"altura do joelho",muscles:["quadríceps","glúteo"],focus:"Sobe empurrando o calcanhar. Sem halteres.",priority:2},
+      {id:"flexsent_d",name:"Flexora Sentada",sets:3,reps:"10–12",rest:"60s",ref:"RIR 2",muscles:["isquiotibiais"],focus:D_SHOULDER,priority:3},
+      {id:"ponteuni_d",name:"Elevação Pélvica Unilateral no Chão",sets:3,reps:"12 cada perna",rest:"60s",ref:"peso do corpo",muscles:["glúteo"],focus:"Braços ao lado do corpo.",priority:4},
+      {id:"pantlp_d",name:"Panturrilha no Leg Press",sets:4,reps:"12–15",rest:"60s",ref:"RIR 2",muscles:["panturrilha"],focus:"Amplitude total.",priority:5},
+      {id:"mcgill_d",name:"McGill Curl-up",sets:3,reps:"8 (5s de sustentação)",rest:"60s",ref:"—",muscles:["core"],focus:"Mãos sob a lombar, sem puxar o pescoço.",tag:"core",priority:6},
+      {id:"bicicleta_d",name:"Bicicleta Abdominal",sets:3,reps:"20",rest:"60s",ref:"—",muscles:["core"],focus:"Mãos no peito, não atrás da cabeça.",tag:"core",priority:7},
+    ]},
+  Z:{id:"Z",name:"ZONA 2",day:"Ter · Qui · Sex · Sáb",focus:"Aeróbico 120–140 bpm",
+    exercises:[
+      {id:"zona2_d",name:"Zona 2 — esteira, rua, bike ou elíptico",sets:1,reps:"40–45 min",rest:"—",ref:"FC 120–140 bpm — tem que conseguir conversar",muscles:["cardio"],focus:"Meta de 4 sessões por semana. Depois de 3 a 4 semanas pode subir para 5 ou 6. AirBike só com as pernas. Intervalado só com liberação.",tag:"cardio",explosive:false,isCardio:true,priority:1},
+    ]},
+};
+const D_WEEK_TXT=["Semana 1 — aprender os movimentos e achar as cargas, 3 repetições na reserva","Semana 2 — mesma carga, subir as repetições até o topo da faixa","Semana 3 — bateu o topo em todas as séries: +5–10% de carga e +1 série no 1º exercício","Semana 4 — deload: mesma carga, metade das séries"];
+function daviWeekInfo(){
+  const days=Math.floor((new Date(todayStr()+"T00:00:00")-new Date(DAVI_START+"T00:00:00"))/86400000);
+  if(days<0)return{week:1,cycle:1};
+  return{week:(Math.floor(days/7)%4)+1,cycle:Math.floor(days/28)+1};
+}
+function DaviPhaseBanner(){
+  const{week,cycle}=daviWeekInfo();
+  return(<div style={{background:"#2563EB12",border:"1px solid #2563EB40",borderRadius:12,padding:"10px 12px",marginBottom:12}}>
+    <div style={{fontSize:10,fontWeight:700,color:"#2563EB",letterSpacing:1,textTransform:"uppercase"}}>Ciclo {cycle} · Semana {week} de 4</div>
+    <div style={{fontSize:12,color:T.text,marginTop:3,lineHeight:1.4}}>{D_WEEK_TXT[week-1]}</div>
+    <div style={{fontSize:11,color:T.muted,marginTop:4,lineHeight:1.4}}>Ombro: só os exercícios que a fisio passou. Dor no ombro, para o exercício e avisa.</div>
+  </div>);
+}
+const mealsFor=(id)=>id==="G"?MEALS_G:id==="D"?MEALS_D:MEALS_B;
+const plansFor=(id)=>id==="G"?resolveGuilhermePlans(G_PLANS):id==="I"?resolveIsabelaPlans(I_PLANS):id==="D"?D_PLANS:B_PLANS;
 
 /* ─── APP ────────────────────────────────────────────────────────────── */
 function App(){
@@ -3530,6 +3784,14 @@ function App(){
   const chooseUser=(id)=>{try{localStorage.setItem("pf-last-user",id);}catch{}setUid(id);setPillar("home");};
   const[pillar,setPillar]=useState("home");
   const[toastMsg,setToastMsg]=useState(null);
+  const[syncVer,setSyncVer]=useState(0);
+  const[syncSt,setSyncSt]=useState(window.__syncStatus||(syncOn()?"ok":"off"));
+  useEffect(()=>{const h=e=>setSyncSt(e.detail);window.addEventListener("jl-sync",h);return()=>window.removeEventListener("jl-sync",h);},[]);
+  const doSync=async()=>{if(!syncOn())return;const ch=await syncPull();await syncPush();if(ch){const id=uid;if(id){const c=await sGet(sk(id,"config"),DEF_CFG[id]);window.__config={...DEF_CFG[id],...(c||{})};}setSyncVer(v=>v+1);}};
+  useEffect(()=>{doSync();},[uid]);
+  useEffect(()=>{window.__syncChanged=()=>{setSyncVer(v=>v+1);};},[]);
+  useEffect(()=>{const vis=()=>{if(document.visibilityState==="visible")doSync();else syncPush();};document.addEventListener("visibilitychange",vis);window.addEventListener("online",doSync);return()=>{document.removeEventListener("visibilitychange",vis);window.removeEventListener("online",doSync);};},[uid]);
+  useEffect(()=>{if(uid&&!visibleUsers().some(u=>u.id===uid))setUid(null);},[uid,syncVer]);
   const loadCfg=async(id)=>{const c=await sGet(sk(id,"config"),DEF_CFG[id]);const merged={...DEF_CFG[id],...(c||{})};window.__config=merged;return merged;};
   useEffect(()=>{if(uid){if(!window.__config)window.__config=DEF_CFG[uid];loadCfg(uid);}},[uid]);
   const toastRef=useRef(null);
@@ -3543,7 +3805,7 @@ function App(){
   if(!uid){
     return <UserGate onSelect={chooseUser} dark={dark} toggleTheme={toggleTheme}/>;
   }
-  const user=USERS[uid];const plans=uid==="G"?resolveGuilhermePlans(G_PLANS):uid==="I"?resolveIsabelaPlans(I_PLANS):B_PLANS;
+  const user=USERS[uid];const plans=plansFor(uid);
   return(
     <>
       <style>{`
@@ -3558,6 +3820,7 @@ function App(){
         @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
       `}</style>
       <Toast msg={toastMsg}/>
+      {showSettings&&<SettingsView user={user} onClose={()=>setShowSettings(false)} onConfigSaved={()=>setSyncVer(v=>v+1)}/>}
       <div style={{maxWidth:500,margin:"0 auto",minHeight:"100vh",background:T.bg}}>
         <div style={{borderBottom:`1px solid ${T.border}`,position:"sticky",top:0,background:T.bg,zIndex:50}}>
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 16px"}}>
@@ -3567,20 +3830,20 @@ function App(){
             </div>
             <div style={{display:"flex",alignItems:"center",gap:8}}>
               <div style={{display:"flex",background:T.inpBg,borderRadius:20,padding:3,border:`1px solid ${T.border}`,gap:2}}>
-                {Object.values(USERS).map(u=>(<button key={u.id} onClick={()=>chooseUser(u.id)} style={{padding:"5px 12px",borderRadius:16,border:"none",background:uid===u.id?u.accent:"transparent",color:uid===u.id?"#FFF":T.muted,fontSize:12,fontWeight:700,cursor:"pointer",transition:"all 0.2s",minHeight:30}}>{u.name}</button>))}
+                {visibleUsers().length>1&&visibleUsers().map(u=>(<button key={u.id} onClick={()=>chooseUser(u.id)} title={u.name} style={{padding:visibleUsers().length>3&&uid!==u.id?"5px 9px":"5px 12px",borderRadius:16,border:"none",background:uid===u.id?u.accent:"transparent",color:uid===u.id?"#FFF":T.muted,fontSize:12,fontWeight:700,cursor:"pointer",transition:"all 0.2s",minHeight:30}}>{visibleUsers().length>3&&uid!==u.id?u.name[0]:u.name}</button>))}
               </div>
               <button onClick={()=>setUid(null)} style={{width:34,height:34,borderRadius:9,border:`1px solid ${T.border}`,background:T.inpBg,color:T.sub,fontSize:14,cursor:"pointer"}} title="Trocar de usuário">🔄</button>
               <button onClick={()=>doCheckUpdate(setCheckingUpd)} disabled={checkingUpd} style={{width:34,height:34,borderRadius:9,border:`1px solid ${T.border}`,background:T.inpBg,color:T.sub,fontSize:15,cursor:checkingUpd?"default":"pointer",animation:checkingUpd?"spin 0.8s linear infinite":"none"}} title={`Verificar atualização — v${APP_VERSION}`}>⟳</button>
               <button onClick={toggleTheme} style={{width:34,height:34,borderRadius:9,border:`1px solid ${T.border}`,background:T.inpBg,color:T.sub,fontSize:15,cursor:"pointer"}}>{dark?"☀️":"🌙"}</button>
-              <button onClick={()=>setShowSettings(true)} style={{width:34,height:34,borderRadius:9,border:`1px solid ${T.border}`,background:T.inpBg,color:T.sub,fontSize:15,cursor:"pointer"}}>⚙</button>
+              <button onClick={()=>setShowSettings(true)} style={{position:"relative",width:34,height:34,borderRadius:9,border:`1px solid ${T.border}`,background:T.inpBg,color:T.sub,fontSize:15,cursor:"pointer"}}>⚙{syncOn()&&<span title={syncSt} style={{position:"absolute",top:3,right:3,width:7,height:7,borderRadius:"50%",background:syncSt==="ok"?"#22C55E":syncSt==="offline"||syncSt==="codigo"?"#EF4444":"#F59E0B"}}/>}</button>
             </div>
           </div>
         </div>
-        <div style={{padding:16,paddingBottom:90}}>
+        <div key={syncVer} style={{padding:16,paddingBottom:90}}>
           {pillar==="home"&&<DashboardView key={uid} user={user} plans={plans} setPillar={setPillar} setShowSettings={setShowSettings}/>}
           {pillar==="fisico"&&<FisicoView key={uid} user={user} plans={plans}/>}
           {pillar==="nutricao"&&!user.noNutricao&&<NutricaoView key={uid} user={user}/>}
-          {pillar==="jiu"&&<JiuView key={uid} user={user}/>}
+          {pillar==="jiu"&&!user.noJiu&&<JiuView key={uid} user={user}/>}
         </div>
         <PillarNav pillar={pillar} setPillar={setPillar} user={user}/>
       </div>
