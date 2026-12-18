@@ -48,7 +48,7 @@ const { useState, useEffect, useRef } = React;
 const LIGHT_T={bg:"#F8F7F5",card:"#FFFFFF",border:"#E6E4E0",borderDone:"#BBF7D0",text:"#0A0A0A",sub:"#888880",muted:"#C0BFB8",done:"#15803D",doneBg:"#F0FDF4",inpBg:"#F4F3F0",timerBg:"#FFF8F0",timerBorder:"#FDDCB5",deloadBg:"#FFF7ED",deloadBorder:"#FED7AA",deloadText:"#9A3412",deloadSub:"#C2410C",scroll:"#DDDDDD"};
 const DARK_T={bg:"#0C0C0C",card:"#171717",border:"#282828",borderDone:"#1A3A1A",text:"#F0F0F0",sub:"#888880",muted:"#484848",done:"#4ADE80",doneBg:"#091409",inpBg:"#202020",timerBg:"#1C1400",timerBorder:"#3D2E00",deloadBg:"#1C1000",deloadBorder:"#3D2800",deloadText:"#FED7AA",deloadSub:"#FBBF24",scroll:"#333333"};
 let T=LIGHT_T;
-const APP_VERSION="2026.12.18-2";
+const APP_VERSION="2026.12.18-3";
 const USERS={G:{id:"G",name:"Guilherme",accent:"#EA6C00",goal:89,goalDate:"2026-12-05",ctx:"atleta BJJ faixa azul — meia-guarda, single leg, força de combate"},B:{id:"B",name:"Bianca",accent:"#E11D4B",goal:null,goalDate:null,ctx:"treino estético feminino — glúteo médio, posterior, afinar cintura"},I:{id:"I",name:"Isabela",accent:"#0D9488",goal:null,goalDate:null,ctx:"atleta BJJ faixa azul adulto, profissional — laço/De la Riva, precisa de grip, isometria, potência explosiva e condicionamento pro campeonato de 25/09",noNutricao:true},D:{id:"D",name:"Davi",accent:"#2563EB",goal:78.5,goalDate:null,startWeight:85,noJiu:true,ctx:"atleta BJJ 20 anos em pós-operatório de ombro direito (cirurgia 22/09/2026) — redução de peso sem perder massa muscular, treino de pernas e core sem uso do ombro, Zona 2"}};
 
 /* ─── DEFAULT CONFIG ─────────────────────────────────────────────────── */
@@ -148,14 +148,14 @@ const MEALS_G=[
     escolhas:[]},
   {id:"supl_manha",nome:"Suplementos — Manhã",horario:"depois do cardio, com o café",
     fixos:[
-      {id:"supl_omega3",nome:"Ômega-3 Darklab (4 cáps · 1.320mg EPA + 880mg DHA)",kcal:36,prot:0,carbs:0,fat:4},
+      {id:"supl_omega3",nome:"Ômega-3 Darklab Plus (3 cáps · 990mg EPA + 660mg DHA)",kcal:27,prot:0,carbs:0,fat:3},
       {id:"supl_d3k2",nome:"D3 + K2 MK7 (1 cáp · 2.000UI + 80mcg)",kcal:0,prot:0,carbs:0,fat:0},
       {id:"supl_creatina",nome:"Creatina 5g",kcal:0,prot:0,carbs:0,fat:0},
     ],
     escolhas:[]},
   {id:"supl_prejiu",nome:"Suplementos — Pré-jiu",horario:"30 a 60 min antes do treino",
     fixos:[
-      {id:"supl_colageno",nome:"Colágeno 10g + vitamina C (50–100mg)",kcal:36,prot:9,carbs:0,fat:0},
+      {id:"supl_colageno",nome:"Colágeno hidrolisado 15g + suco de 1 laranja ou ½ limão",kcal:100,prot:13.5,carbs:10,fat:0},
     ],
     escolhas:[]},
   {id:"supl_noite",nome:"Suplementos — Noite",horario:"depois do jantar",
